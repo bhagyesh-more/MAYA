@@ -1,0 +1,73 @@
+# Environment variables & secrets (CRITICAL: Never commit secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.*
+.secrets*
+
+# Python Virtual Environment
+venv/
+ENV/
+env/
+.venv/
+
+# Model Caches & Weights (Pinned to Drive D:)
+.cache/
+models/
+downloads/
+checkpoints/
+*.onnx
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.tar.bz2
+
+# Python cache & artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Build, runtime & diagnostic artifacts
+build/
+dist/
+*.egg-info/
+logs/
+*.log
+*.tmp
+*.bak
+*_diagnostics/
+
+# Historical rollback snapshots (retained locally, excluded from Git)
+_rollback_milestone*/
+
+# Audio test recordings & temporary wav dumps
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.pcm
+*.raw
+temp_audio/
+
+# IDE & Editor artifacts
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

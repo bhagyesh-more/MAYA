@@ -1,0 +1,24 @@
+# ==============================================================================
+# MAYA — Speech Engine Dependencies (Validated for Windows on Intel CPU)
+# CPU-only, zero GPU/CUDA dependencies, zero PyTorch/Transformers overhead
+# ==============================================================================
+
+# --- Audio Capture, VAD & Output Playback ---
+sounddevice>=0.5.6
+numpy>=2.4.6
+scipy>=1.17.1
+
+# --- Speech-to-Text (faster-whisper on CPU with int8 quantization) ---
+faster-whisper>=1.2.1
+
+# --- Online TTS (Microsoft Azure Speech client) ---
+azure-cognitiveservices-speech>=1.52.0
+
+# --- Offline Neural TTS (Piper ONNX runtime for English & Hindi) ---
+piper-tts>=1.8.0
+
+# --- Windows SAPI5 / OneCore Local Fallback ---
+pyttsx3>=2.99
+
+# --- Environment & Configuration ---
+python-dotenv>=1.0.1
