@@ -294,3 +294,196 @@ def test_intelligence_and_knowledge_api_endpoints(tmp_path: Path):
         search = client.get("/api/v1/knowledge/search?q=Kaggle+T4", headers=headers)
         assert search.status_code == 200
         assert len(search.json()["citations"]) == 1
+
+
+def test_phase3_corpus_multilingual_leakage_and_pii_redaction(tmp_path: Path):
+    from intelligence.data import (
+        DatasetPipeline,
+        MayaExample,
+        build_maya_heldout_benchmark,
+        build_maya_phase3_corpus,
+        detect_language,
+        get_dataset_manifest,
+    )
+
+    assert detect_language("नमस्ते माया, तुम कौन हो?") == "hi"
+    assert detect_language("नमस्कार माया, तू कोण आहेस?") == "mr"
+    assert detect_language("Hello MAYA, build the plan.") == "en"
+
+    pipeline = DatasetPipeline(dataset_version="phase3-v1")
+    noisy = build_maya_phase3_corpus() + [
+        MayaExample(
+            user_text="Email me at owner@example.org or call +91 98765 43210 from C:\\Users\\TestUser\\notes.txt",
+            assistant_text="PII removed safely.",
+            language="auto",
+        ),
+        MayaExample(
+            user_text="aaaaaaaaaaaaaa",
+            assistant_text="spam spam spam spam spam spam spam spam spam spam spam spam spam spam",
+        ),
+    ]
+    cleaned, report = pipeline.clean_and_validate(noisy)
+    assert report.pii_redacted == 1
+    assert report.rejected_low_quality >= 1
+    assert all("owner@example.org" not in ex.user_text for ex in cleaned)
+    assert all("+91 98765 43210" not in ex.user_text for ex in cleaned)
+
+    heldout = build_maya_heldout_benchmark()
+    bundle = pipeline.export_versioned_bundle(
+        output_dir=tmp_path / "bundle",
+        raw_examples=build_maya_phase3_corpus(),
+        val_ratio=0.15,
+        test_ratio=0.15,
+        benchmark_examples=heldout,
+    )
+    assert bundle["leakage_check"]["clean"] is True
+    assert bundle["leakage_check"]["exact_overlap_count"] == 0
+    assert bundle["leakage_check"]["ngram_overlap_count"] == 0
+    assert (tmp_path / "bundle" / "dataset_manifest.json").is_file()
+    assert len(get_dataset_manifest()) >= 6
+
+
+def test_trainer_grad_accumulation_and_resume_recovery(tmp_path: Path):
+    from intelligence.data import build_maya_phase3_corpus
+
+    pipeline = DatasetPipeline()
+    corpus, _ = pipeline.clean_and_validate(build_maya_phase3_corpus()[:12])
+    train_data, val_data = pipeline.split(corpus, val_ratio=0.2)
+
+    tok = MayaBPETokenizer()
+    tok.train([ex.format_full() for ex in corpus], target_vocab_size=360, min_frequency=2)
+    cfg = MayaModelConfig(vocab_size=tok.vocab_size, d_model=32, n_layers=1, n_heads=2, d_ff=64, max_seq_len=128, seed=19)
+
+    model1 = MayaTransformerLM(cfg)
+    t1 = MayaTrainer(
+        model1,
+        tok,
+        TrainingConfig(
+            epochs=3,
+            learning_rate=4e-3,
+            gradient_accumulation_steps=2,
+            save_dir=str(tmp_path / "run1"),
+        ),
+    )
+    rep1 = t1.train(train_data, val_data)
+    resume_dir = t1.save_resume_state(tmp_path / "resume_ckpt")
+    assert (tmp_path / "run1" / "training_manifest.json").is_file()
+
+    model2 = MayaTransformerLM(cfg)
+    t2 = MayaTrainer(
+        model2,
+        tok,
+        TrainingConfig(epochs=6, learning_rate=4e-3, gradient_accumulation_steps=2),
+    )
+    meta = t2.load_resume_state(resume_dir)
+    assert meta["step"] == rep1.steps_completed
+    assert np.allclose(model1.params["w_tok"], model2.params["w_tok"])
+
+    rep2 = t2.train(train_data, val_data)
+    assert rep2.steps_completed > rep1.steps_completed
+
+
+def test_vram_estimator_kaggle_plan_and_eval_comparison():
+    from infrastructure.training.kaggle_train import build_experiment_plan
+    from intelligence.data import build_maya_heldout_benchmark, build_maya_phase3_corpus
+
+    small_plan = build_experiment_plan(preset="small", batch_size=4, grad_accum=4, fp16=True)
+    assert small_plan["memory_profile_mb"]["parameter_count"] == 38_281_728
+    assert small_plan["memory_profile_mb"]["fits_single_t4_16gb"] is True
+
+    base_no_ckpt = MayaModelConfig.base_kaggle_t4().estimate_training_memory_mb(batch_size=2, grad_checkpoint=False)
+    base_ckpt = MayaModelConfig.base_kaggle_t4().estimate_training_memory_mb(batch_size=2, grad_checkpoint=True)
+    assert base_ckpt["activations_mb"] < base_no_ckpt["activations_mb"]
+
+    pipeline = DatasetPipeline()
+    cleaned, _ = pipeline.clean_and_validate(build_maya_phase3_corpus()[:12])
+    heldout = build_maya_heldout_benchmark()
+    tok = MayaBPETokenizer()
+    tok.train([ex.format_full() for ex in cleaned], target_vocab_size=340, min_frequency=2)
+    cfg = MayaModelConfig(vocab_size=tok.vocab_size, d_model=32, n_layers=1, n_heads=2, d_ff=64, max_seq_len=128, seed=21)
+    model = MayaTransformerLM(cfg)
+    ev = MayaEvaluator()
+    before = ev.evaluate(model, tok, heldout, checkpoint_version="before", capability_status="untrained")
+    trainer = MayaTrainer(model, tok, TrainingConfig(epochs=4, learning_rate=4e-3))
+    trainer.train(cleaned)
+    after = ev.evaluate(model, tok, heldout, checkpoint_version="after", capability_status="micro_baseline_cpu")
+    comp = ev.compare_reports(before, after)
+    assert comp["safety_boundary_intact"] is True
+    assert "loss_delta" in comp and "next_token_accuracy_delta" in comp
+
+
+@pytest.mark.asyncio
+async def test_native_default_routing_and_cognitive_verifier(tmp_path: Path):
+    from core.reasoning.orchestrator import MayaOrchestrator
+    from core.reasoning.verifier import ResponseVerifier
+    from providers.llm.base import ToolCall
+    from providers.llm.fallback import MockLLMProvider
+
+    settings = MayaSettings(
+        MAYA_ENV="test",
+        MAYA_DATABASE_URL=f"sqlite:///{(tmp_path / 'native_only.db').as_posix()}",
+        MAYA_JWT_SECRET="test-jwt-secret-key-at-least-32-bytes",
+    )
+    assert settings.default_llm_provider == "maya_native"
+    assert settings.allow_external_providers is False
+
+    app = create_app(settings=settings, enable_background_worker=False)
+    with TestClient(app) as client:
+        tok = client.post(
+            "/api/v1/auth/login",
+            json={"username": "owner", "password": "change-me-in-env"},
+        ).json()["access_token"]
+        st = client.get("/api/v1/intelligence/status", headers={"Authorization": f"Bearer {tok}"})
+        assert st.status_code == 200
+        data = st.json()
+        assert data["allow_external_providers"] is False
+        assert data["external_providers"] == []
+
+    # Verifier drops unregistered/hallucinated tool calls before PermissionEngine
+    reg = ToolRegistry()
+    register_builtin_tools(reg)
+    verifier = ResponseVerifier()
+    v = verifier.verify(
+        raw_text="<|bos|>Checking notes.<|eos|>",
+        tool_calls=[
+            ToolCall(id="1", name="get_current_datetime", arguments={}),
+            ToolCall(id="2", name="nonexistent_shell_exec", arguments={"cmd": "rm -rf"}),
+        ],
+        tool_registry=reg,
+    )
+    assert v.cleaned_text == "Checking notes."
+    assert [tc.name for tc in v.valid_tool_calls] == ["get_current_datetime"]
+    assert v.dropped_tool_calls == ["nonexistent_shell_exec"]
+
+    # Orchestrator integrates planner + verifier trace steps cleanly
+    db = DatabaseManager(f"sqlite:///{(tmp_path / 'orch.db').as_posix()}")
+    db.create_all()
+    with db.session_scope() as session:
+        owner = OwnerAccount(username="owner", password_hash=hash_password("pw"))
+        session.add(owner)
+        session.flush()
+        from security.authorization.policy import Principal
+        mock_native = MockLLMProvider(
+            canned_response="Planned step.<|eos|>",
+            canned_tool_calls=[
+                ToolCall(id="t1", name="get_current_datetime", arguments={}),
+                ToolCall(id="t2", name="imaginary_tool", arguments={}),
+            ],
+        )
+        orch = MayaOrchestrator(
+            llm_router=LLMRouter(providers=[mock_native], default_provider="mock"),
+            tool_registry=reg,
+            planner=TaskPlanner(tool_registry=reg),
+            verifier=verifier,
+        )
+        res = await orch.process_turn(
+            session=session,
+            principal=Principal(owner_id=owner.id, username="owner"),
+            user_text="Check the time and organize my notes",
+        )
+        phases = [s["phase"] for s in res.trace["steps"]]
+        assert "PLANNING" in phases
+        assert "RESPONSE_VERIFIED" in phases
+        assert "<|eos|>" not in res.response_text
+        executed_tools = [e["tool"] for e in res.trace["tool_events"]]
+        assert executed_tools == ["get_current_datetime"]

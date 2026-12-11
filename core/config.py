@@ -56,8 +56,9 @@ class MayaSettings(BaseSettings):
         alias="MAYA_ALLOWED_ORIGINS",
     )
 
-    # --- LLM Providers ---
-    default_llm_provider: str = Field(default="gemini", alias="MAYA_DEFAULT_LLM_PROVIDER")
+    # --- LLM Providers (Native Independent Default; External Adapters Disabled) ---
+    default_llm_provider: str = Field(default="maya_native", alias="MAYA_DEFAULT_LLM_PROVIDER")
+    allow_external_providers: bool = Field(default=False, alias="MAYA_ALLOW_EXTERNAL_PROVIDERS")
     maya_native_checkpoint_dir: str = Field(
         default=str(PROJECT_ROOT / "data" / "checkpoints"),
         alias="MAYA_NATIVE_CHECKPOINT_DIR",

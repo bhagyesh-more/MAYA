@@ -35,13 +35,18 @@ def intelligence_status(
     container: AppContainer = Depends(get_container),
 ):
     ckpts = container.checkpoints.list_checkpoints()
+    providers = container.llm_router.list_providers()
+    native_health = next((p for p in providers if p.provider == "maya_native"), None)
     return {
         "native_checkpoint_dir": str(container.checkpoints.root_dir),
         "configured_native_version": container.settings.maya_native_version or None,
+        "default_llm_provider": container.settings.default_llm_provider,
+        "allow_external_providers": container.settings.allow_external_providers,
+        "native_provider_available": bool(native_health and native_health.available),
         "checkpoints_count": len(ckpts),
         "checkpoints": [asdict(c) for c in ckpts],
         "fast_path_languages": ["en", "hi", "mr"],
-        "external_providers": [h.provider for h in container.llm_router.list_providers() if h.provider != "maya_native"],
+        "external_providers": [h.provider for h in providers if h.provider != "maya_native"],
     }
 
 

@@ -101,6 +101,7 @@ class AppContainer:
             audit_service=self.audit,
             language_router=self.lang_router,
             mem0_adapter=Mem0PolicyAdapter(enabled=False),
+            planner=self.planner,
         )
         self.voice_pipeline = VoicePipelineService(
             orchestrator=self.orchestrator,
@@ -150,32 +151,38 @@ class AppContainer:
     def _build_default_llm_router(self) -> LLMRouter:
         s = self.settings
         providers = []
+        native_provider = None
         if s.maya_native_version:
             try:
-                providers.append(
-                    MayaNativeLLMProvider.from_checkpoint(
-                        checkpoint_dir=Path(s.maya_native_checkpoint_dir),
-                        version=s.maya_native_version,
-                        allow_micro_inference=s.maya_native_allow_micro,
-                    )
+                native_provider = MayaNativeLLMProvider.from_checkpoint(
+                    checkpoint_dir=Path(s.maya_native_checkpoint_dir),
+                    version=s.maya_native_version,
+                    allow_micro_inference=s.maya_native_allow_micro,
                 )
             except Exception:
-                pass
-        providers.extend([
-            GeminiLLMProvider(api_key=s.gemini_api_key, model=s.gemini_model),
-            OpenAICompatibleProvider(
-                provider_id="groq",
-                base_url="https://api.groq.com/openai/v1",
-                api_key=s.groq_api_key,
-                model=s.groq_model,
-            ),
-            OpenAICompatibleProvider(
-                provider_id="openai",
-                base_url=s.openai_base_url,
-                api_key=s.openai_api_key,
-                model=s.openai_model,
-            ),
-        ])
+                native_provider = None
+        if native_provider is None:
+            # Register unloaded native placeholder so health/status honestly reports unavailable state
+            native_provider = MayaNativeLLMProvider(model=None, tokenizer=None, manifest=None)
+        providers.append(native_provider)
+
+        # External third-party adapters are disabled by default and never silently replace native inference.
+        if s.allow_external_providers:
+            providers.extend([
+                GeminiLLMProvider(api_key=s.gemini_api_key, model=s.gemini_model),
+                OpenAICompatibleProvider(
+                    provider_id="groq",
+                    base_url="https://api.groq.com/openai/v1",
+                    api_key=s.groq_api_key,
+                    model=s.groq_model,
+                ),
+                OpenAICompatibleProvider(
+                    provider_id="openai",
+                    base_url=s.openai_base_url,
+                    api_key=s.openai_api_key,
+                    model=s.openai_model,
+                ),
+            ])
         if s.ollama_base_url:
             providers.append(
                 OpenAICompatibleProvider(
@@ -186,7 +193,11 @@ class AppContainer:
                     require_api_key=False,
                 )
             )
-        return LLMRouter(providers=providers, default_provider=s.default_llm_provider)
+        return LLMRouter(
+            providers=providers,
+            default_provider=s.default_llm_provider,
+            allow_external_fallback=s.allow_external_providers,
+        )
 
     def _build_default_stt_router(self) -> STTRouter:
         s = self.settings

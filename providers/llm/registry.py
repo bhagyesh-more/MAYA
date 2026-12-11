@@ -18,15 +18,19 @@ from providers.llm.base import (
 from providers.llm.fallback import OfflineFallbackProvider
 
 
+EXTERNAL_PROVIDER_IDS = frozenset({"gemini", "openai", "groq"})
+
+
 class LLMRouter:
-    """Routes LLM calls across configured providers with retries, health tracking, and fallback."""
+    """Routes LLM calls across configured providers with strict native-first isolation."""
 
     def __init__(
         self,
         providers: Optional[List[BaseLLMProvider]] = None,
-        default_provider: str = "gemini",
+        default_provider: str = "maya_native",
         max_retries: int = 1,
         retry_backoff_seconds: float = 0.3,
+        allow_external_fallback: bool = False,
     ):
         self._providers: Dict[str, BaseLLMProvider] = {}
         self._order: List[str] = []
@@ -34,6 +38,7 @@ class LLMRouter:
         self.default_provider = default_provider
         self.max_retries = max_retries
         self.retry_backoff_seconds = retry_backoff_seconds
+        self.allow_external_fallback = allow_external_fallback
         self._fallback = OfflineFallbackProvider()
 
         for p in providers or []:
@@ -60,15 +65,27 @@ class LLMRouter:
             out.append(h)
         return out
 
+    def _is_blocked_external(self, name: str) -> bool:
+        if self.allow_external_fallback:
+            return False
+        if self.default_provider == "maya_native" and name in EXTERNAL_PROVIDER_IDS:
+            return True
+        return False
+
     def _candidate_chain(self, preferred_provider: Optional[str]) -> List[BaseLLMProvider]:
         ordered_names: List[str] = []
-        if preferred_provider and preferred_provider in self._providers:
+        if preferred_provider and preferred_provider in self._providers and not self._is_blocked_external(preferred_provider):
             ordered_names.append(preferred_provider)
-        if self.default_provider in self._providers and self.default_provider not in ordered_names:
+        if (
+            self.default_provider in self._providers
+            and self.default_provider not in ordered_names
+            and not self._is_blocked_external(self.default_provider)
+        ):
             ordered_names.append(self.default_provider)
-        for name in self._order:
-            if name not in ordered_names:
-                ordered_names.append(name)
+        if not (self.default_provider == "maya_native" and not self.allow_external_fallback):
+            for name in self._order:
+                if name not in ordered_names and not self._is_blocked_external(name):
+                    ordered_names.append(name)
         return [self._providers[n] for n in ordered_names if self._providers[n].is_available()]
 
     def _record_outcome(self, name: str, resp: LLMResponse) -> None:
@@ -128,6 +145,9 @@ class LLMRouter:
         fallback_resp = await self._fallback.generate(messages, max_tokens, temperature, timeout, tools)
         if errors:
             fallback_resp.metadata["upstream_errors"] = errors
+        if self.default_provider == "maya_native" and not self.allow_external_fallback:
+            fallback_resp.metadata["native_unavailable"] = True
+            fallback_resp.metadata["external_fallback_blocked"] = True
         return fallback_resp
 
     async def stream(

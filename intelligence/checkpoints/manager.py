@@ -1,4 +1,4 @@
-"""MAYA Model Versioning, Integrity Checksums, and Checkpoint Manager."""
+"""MAYA Model Versioning, Integrity Checksums, Resume Helpers & Checkpoint Manager."""
 
 from __future__ import annotations
 
@@ -67,6 +67,7 @@ class CheckpointManager:
         training_metrics: Optional[Dict[str, Any]] = None,
         eval_metrics: Optional[Dict[str, Any]] = None,
         notes: str = "",
+        training_config: Optional[Dict[str, Any]] = None,
     ) -> CheckpointManifest:
         if capability_status not in VALID_CAPABILITY_STATUSES:
             raise ValueError(f"Invalid capability_status '{capability_status}'.")
@@ -82,7 +83,10 @@ class CheckpointManager:
         tok_sha = tokenizer.save(tok_path)
 
         cfg_path = cdir / "config.json"
-        cfg_path.write_text(json.dumps(model.config.to_dict(), indent=2), encoding="utf-8")
+        cfg_path.write_bytes(json.dumps(model.config.to_dict(), indent=2).encode("utf-8"))
+
+        if training_config is not None:
+            (cdir / "training_config.json").write_bytes(json.dumps(training_config, indent=2).encode("utf-8"))
 
         manifest = CheckpointManifest(
             version=version,
@@ -98,8 +102,37 @@ class CheckpointManager:
             notes=notes,
         )
         manifest_path = cdir / "manifest.json"
-        manifest_path.write_text(json.dumps(asdict(manifest), indent=2), encoding="utf-8")
+        manifest_path.write_bytes(json.dumps(asdict(manifest), indent=2).encode("utf-8"))
         return manifest
+
+    def save_from_numpy_dict(
+        self,
+        version: str,
+        config: MayaModelConfig,
+        params: Dict[str, np.ndarray],
+        tokenizer: MayaBPETokenizer,
+        capability_status: str = "gpu_trained",
+        parent_version: Optional[str] = None,
+        training_metrics: Optional[Dict[str, Any]] = None,
+        eval_metrics: Optional[Dict[str, Any]] = None,
+        notes: str = "",
+    ) -> CheckpointManifest:
+        """Import GPU-exported NumPy parameter dictionary directly into a verified MAYA checkpoint."""
+        model = MayaTransformerLM(config)
+        for k in model.params:
+            if k not in params:
+                raise ValueError(f"Missing weight '{k}' in exported NumPy parameters.")
+            model.params[k] = params[k].astype(np.float32)
+        return self.save_checkpoint(
+            version=version,
+            model=model,
+            tokenizer=tokenizer,
+            capability_status=capability_status,
+            parent_version=parent_version,
+            training_metrics=training_metrics,
+            eval_metrics=eval_metrics,
+            notes=notes,
+        )
 
     def list_checkpoints(self) -> List[CheckpointManifest]:
         out: List[CheckpointManifest] = []

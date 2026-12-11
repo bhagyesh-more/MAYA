@@ -142,3 +142,38 @@ async def test_stt_and_tts_routers():
     tts_router = TTSRouter(providers=[BrowserSpeechFallbackProvider()])
     tts_res = await tts_router.synthesize("Hello Maya", language="en")
     assert tts_res.success and tts_res.use_browser_speech is True
+
+
+@pytest.mark.asyncio
+async def test_llm_router_blocks_silent_external_takeover_in_native_mode():
+    class FailingNativeMock(MockLLMProvider):
+        @property
+        def provider_name(self) -> str:
+            return "maya_native"
+
+    class ExternalGeminiSpy(MockLLMProvider):
+        def __init__(self):
+            super().__init__(canned_response="EXTERNAL_SHOULD_NOT_RUN")
+            self.called = False
+
+        @property
+        def provider_name(self) -> str:
+            return "gemini"
+
+        async def generate(self, *args, **kwargs):
+            self.called = True
+            return await super().generate(*args, **kwargs)
+
+    native = FailingNativeMock(simulate_error="native checkpoint unloaded", error_code=LLMErrorCode.NOT_CONFIGURED)
+    gemini_spy = ExternalGeminiSpy()
+    router = LLMRouter(
+        providers=[native, gemini_spy],
+        default_provider="maya_native",
+        allow_external_fallback=False,
+        max_retries=0,
+    )
+    resp = await router.generate([LLMMessage(role="user", content="Hello MAYA")])
+    assert gemini_spy.called is False
+    assert resp.provider == "offline_fallback"
+    assert resp.metadata.get("external_fallback_blocked") is True
+    assert resp.metadata.get("native_unavailable") is True

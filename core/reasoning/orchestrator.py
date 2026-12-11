@@ -15,7 +15,9 @@ from core.context.assembler import ContextAssembler, MemorySnippet
 from core.context.language import LanguageRouter
 from core.conversation.service import ConversationService
 from core.identity.profile import MayaIdentity
+from core.planning.planner import TaskPlanner
 from core.reasoning.fast_path import FastPathRouter
+from core.reasoning.verifier import ResponseVerifier
 from core.state.trace import ExecutionTrace, TurnPhase
 from infrastructure.database.models import ApprovalRequest
 from providers.llm.base import LLMMessage
@@ -57,6 +59,8 @@ class MayaOrchestrator:
         language_router: Optional[LanguageRouter] = None,
         identity: Optional[MayaIdentity] = None,
         mem0_adapter: Optional[Mem0PolicyAdapter] = None,
+        planner: Optional[TaskPlanner] = None,
+        verifier: Optional[ResponseVerifier] = None,
     ):
         self.llm = llm_router
         self.conversations = conversation_service or ConversationService()
@@ -69,6 +73,8 @@ class MayaOrchestrator:
         self.assembler = ContextAssembler(self.identity)
         self.fast_path = FastPathRouter(self.lang_router)
         self.mem0 = mem0_adapter or Mem0PolicyAdapter(enabled=False)
+        self.planner = planner or TaskPlanner(tool_registry=self.tools)
+        self.verifier = verifier or ResponseVerifier()
 
     async def process_turn(
         self,
@@ -159,6 +165,14 @@ class MayaOrchestrator:
                 f"Injected {len(snippets)} memories, {len(knowledge_hits)} knowledge citations, {len(history)} history msgs",
             )
 
+            # 3b. Task Planning & Risk Pre-Classification
+            plan = self.planner.build_plan(goal=user_text.strip())
+            if plan.steps:
+                trace.add_step(
+                    TurnPhase.PLANNING,
+                    f"Planned {len(plan.steps)} step(s), dag_valid={plan.is_valid_dag}, requires_approval={plan.requires_approval}",
+                )
+
             # 4. Call LLM Router with tool declarations
             tool_specs = self.tools.to_llm_tool_specs()
             llm_resp = await self.llm.generate(
@@ -173,11 +187,24 @@ class MayaOrchestrator:
             tokens_used = llm_resp.tokens_used
             trace.add_step(TurnPhase.LLM_REASONING, f"Provider={llm_resp.provider} model={llm_resp.model}")
 
-            reply_text = llm_resp.text
+            # 4b. Verify structured tool calls & strip stray tokens before PermissionEngine
+            v_res = self.verifier.verify(
+                raw_text=llm_resp.text,
+                tool_calls=llm_resp.tool_calls,
+                tool_registry=self.tools,
+                knowledge_hits=knowledge_hits,
+            )
+            reply_text = v_res.cleaned_text
+            verified_tool_calls = v_res.valid_tool_calls
+            if v_res.dropped_tool_calls or v_res.grounded_citations or llm_resp.provider == "maya_native":
+                trace.add_step(
+                    TurnPhase.RESPONSE_VERIFIED,
+                    f"valid_tools={len(verified_tool_calls)}, dropped={len(v_res.dropped_tool_calls)}, grounded={len(v_res.grounded_citations)}",
+                )
 
-            # 5. Evaluate any tool calls strictly through PermissionEngine
-            if llm_resp.tool_calls:
-                trace.add_step(TurnPhase.TOOL_EVALUATION, f"Evaluating {len(llm_resp.tool_calls)} tool calls")
+            # 5. Evaluate any verified tool calls strictly through PermissionEngine
+            if verified_tool_calls:
+                trace.add_step(TurnPhase.TOOL_EVALUATION, f"Evaluating {len(verified_tool_calls)} tool calls")
                 tool_outputs: List[str] = []
                 tool_ctx = {
                     "memory_store": self.memory,
@@ -185,7 +212,7 @@ class MayaOrchestrator:
                     "db_session": session,
                     "owner_id": principal.owner_id,
                 }
-                for tc in llm_resp.tool_calls:
+                for tc in verified_tool_calls:
                     exec_res = await self.tools.execute(
                         tool_name=tc.name,
                         arguments=tc.arguments,
