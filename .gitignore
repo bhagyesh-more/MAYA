@@ -71,3 +71,17 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# Cloned upstream reference repositories (pinned & documented in vendor/MANIFEST.json)
+vendor/*/
+!vendor/MANIFEST.json
+!vendor/README.md
+
+# Frontend Node artifacts
+apps/web/node_modules/
+apps/web/dist/
+
+# Local SQLite / ephemeral dev databases
+*.db
+*.sqlite
+*.sqlite3
