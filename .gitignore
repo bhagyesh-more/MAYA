@@ -16,12 +16,13 @@ ENV/
 env/
 .venv/
 
-# Model Caches, Weights & Native Checkpoints
+# Model Caches, Weights, Datasets & Native Checkpoints
 .cache/
 models/
 downloads/
 /checkpoints/
 /data/
+/datasets/
 /backups/
 *.onnx
 *.bin
@@ -30,6 +31,8 @@ downloads/
 *.safetensors
 *.npz
 *.npy
+*.jsonl
+*.parquet
 *.tar.bz2
 
 # Python cache & artifacts
