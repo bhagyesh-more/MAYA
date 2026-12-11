@@ -1,0 +1,26 @@
+# Render Free-Tier Blueprint (No Credit Card Required)
+# Note: Render free web services spin down after 15 minutes of inactivity (~50s cold start).
+# Pair with a free Neon PostgreSQL database (MAYA_DATABASE_URL) for persistent storage.
+services:
+  - type: web
+    name: maya-cloud
+    runtime: docker
+    dockerfilePath: ./infrastructure/docker/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: MAYA_ENV
+        value: production
+      - key: MAYA_DATABASE_URL
+        sync: false
+      - key: MAYA_OWNER_USERNAME
+        value: owner
+      - key: MAYA_OWNER_PASSWORD
+        sync: false
+      - key: MAYA_JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
