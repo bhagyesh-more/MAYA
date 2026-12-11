@@ -6,8 +6,9 @@ import base64
 import json
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
+from starlette.websockets import WebSocketDisconnected, WebSocketState
 
 from apps.api.deps import (
     AppContainer,
@@ -108,7 +109,7 @@ async def voice_websocket(
     try:
         with container.db.session_scope() as session:
             principal = authenticate_bearer_or_device(container, session, bearer, dev_tok)
-    except Exception:
+    except HTTPException:
         await websocket.close(code=4401)
         return
 
@@ -123,6 +124,8 @@ async def voice_websocket(
 
     try:
         while True:
+            if websocket.client_state == WebSocketState.DISCONNECTED:
+                break
             msg = await websocket.receive()
             if msg.get("type") == "websocket.disconnect":
                 break
@@ -154,10 +157,12 @@ async def voice_websocket(
                             conversation_id=data.get("conversation_id"),
                             language=data.get("language") or v_sess.language,
                         )
+                    if websocket.application_state != WebSocketState.CONNECTED:
+                        break
                     out = dict(res)
                     raw_audio = out.pop("audio_bytes", b"")
                     out["audio_base64"] = base64.b64encode(raw_audio).decode("ascii") if raw_audio else None
                     out["type"] = "voice_response"
                     await websocket.send_json(out)
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, WebSocketDisconnected):
         return

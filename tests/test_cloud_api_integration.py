@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect as StarletteWebSocketDisconnect
 import httpx
 import pytest
 
@@ -250,6 +251,22 @@ def test_voice_rest_and_websocket_pipeline(tmp_path: Path):
             resp = ws.receive_json()
             assert resp["type"] == "voice_response"
             assert resp["success"] is True
+
+        # Unauthenticated WebSocket connection must be rejected with code 4401
+        with pytest.raises(StarletteWebSocketDisconnect) as exc_info:
+            with client.websocket_connect("/api/v1/voice/ws?language=en"):
+                pass
+        assert exc_info.value.code == 4401
+
+        # Reconnect using previous session_id after disconnect
+        with client.websocket_connect(
+            f"/api/v1/voice/ws?token={tok}&session_id={ready['session_id']}&language=en"
+        ) as ws2:
+            ready2 = ws2.receive_json()
+            assert ready2["type"] == "session_ready"
+            assert ready2["session_id"] == ready["session_id"]
+            ws2.send_json({"type": "ping"})
+            assert ws2.receive_json()["type"] == "pong"
 
 
 @pytest.mark.asyncio
