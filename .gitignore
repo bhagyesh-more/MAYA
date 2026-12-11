@@ -1,0 +1,102 @@
+# Environment variables & secrets (CRITICAL: Never commit secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.*
+.secrets*
+
+# Python Virtual Environment
+venv/
+ENV/
+env/
+.venv/
+
+# Model Caches, Weights, Datasets & Native Checkpoints
+.cache/
+models/
+downloads/
+/checkpoints/
+/data/
+/datasets/
+/backups/
+*.onnx
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.npz
+*.npy
+*.jsonl
+*.parquet
+*.tar.bz2
+
+# Python cache & artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build, runtime & diagnostic artifacts
+build/
+dist/
+*.egg-info/
+logs/
+*.log
+*.tmp
+*.bak
+*_diagnostics/
+
+# Historical rollback snapshots (retained locally, excluded from Git)
+_rollback_milestone*/
+
+# Audio test recordings & temporary wav dumps
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.pcm
+*.raw
+temp_audio/
+
+# IDE & Editor artifacts
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Cloned upstream reference repositories (pinned & documented in vendor/MANIFEST.json)
+vendor/*/
+!vendor/MANIFEST.json
+!vendor/README.md
+
+# Frontend Node / Vite / TypeScript artifacts
+node_modules/
+apps/web/node_modules/
+apps/web/dist/
+.vite/
+*.tsbuildinfo
+
+# Local SQLite / ephemeral dev databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3

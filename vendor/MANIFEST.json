@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-11",
+  "note": "Pinned open-source reference repositories under vendor/. Never execute untrusted upstream code or auto-install their dependency trees.",
+  "repositories": [
+    {
+      "name": "pipecat",
+      "canonical_url": "https://github.com/pipecat-ai/pipecat.git",
+      "pinned_ref": "v1.9.0",
+      "commit_sha": "04986090da1d15077a524f68c17b5b1cee99f774",
+      "license": "BSD-2-Clause",
+      "python_requires": ">=3.11",
+      "maya_role": "Voice pipeline architecture reference & optional adapter target (frame pipeline, VAD/turn/barge-in patterns)",
+      "security_notes": "Pinned >=1.9.0 to ensure fixes for CVE-2025-62373, CVE-2026-44716, CVE-2026-54695; dev runner not used."
+    },
+    {
+      "name": "mem0",
+      "canonical_url": "https://github.com/mem0ai/mem0.git",
+      "pinned_ref": "v2.2.1",
+      "commit_sha": "94c3fe9f238f3dbf29c9ce98643bd71eb13077cd",
+      "license": "Apache-2.0",
+      "python_requires": ">=3.10,<4.0",
+      "maya_role": "Memory extraction/evaluation reference & optional adapter behind MAYA-owned memory policy engine",
+      "security_notes": "Pinned >=2.2.1 (fixes CVE-2026-116575 session scope collision). MAYA enforces all auth/privacy/provenance externally."
+    },
+    {
+      "name": "letta",
+      "canonical_url": "https://github.com/letta-ai/letta.git",
+      "pinned_ref": "0.16.8",
+      "commit_sha": "1131535716e8a31c9a437f8695e25ac98f203a24",
+      "license": "Apache-2.0",
+      "python_requires": ">=3.11,<3.14",
+      "maya_role": "Stateful memory hierarchy & reflection patterns (core/recall/archival memory concepts)",
+      "security_notes": "Ref only. Avoid Letta unauthenticated defaults (CVE-2026-77936/77937/77938); MAYA isolates secrets & owner auth."
+    },
+    {
+      "name": "leon",
+      "canonical_url": "https://github.com/leon-ai/leon.git",
+      "pinned_ref": "develop",
+      "commit_sha": "6fb21091c99f94c5910be756d34ab8214c4cc611",
+      "license": "MIT",
+      "runtime_requires": "Node.js >=24 (2.0.0-alpha.0.33) + Python skills",
+      "maya_role": "Skill/action manifest & capability registry design patterns",
+      "security_notes": "Ref only; pinned exact commit on develop."
+    },
+    {
+      "name": "ovos-core",
+      "canonical_url": "https://github.com/OpenVoiceOS/ovos-core.git",
+      "pinned_ref": "v0.8.5",
+      "commit_sha": "900033b99e7ec7ac47fe39d635aaa6b8446e80d0",
+      "license": "GPL-3.0",
+      "python_requires": ">=3.8",
+      "maya_role": "Architectural study only (service bus and edge satellite decoupling)",
+      "security_notes": "GPL-3.0 copyleft: DO NOT copy source code into MAYA. Clean-room MAYA implementation only."
+    },
+    {
+      "name": "open-jarvis",
+      "canonical_url": "https://github.com/open-jarvis/OpenJarvis.git",
+      "pinned_ref": "v1.0.4",
+      "commit_sha": "0eb7811df96cf139e6bd6d7fcc9b5cc4ff1418ff",
+      "license": "Apache-2.0",
+      "python_requires": ">=3.10,<3.14",
+      "maya_role": "Orchestration pipeline & local/cloud routing architecture patterns",
+      "security_notes": "Ref only; MAYA retains full ownership of orchestration, auth, and permissions."
+    },
+    {
+      "name": "ari-voicecommand",
+      "canonical_url": "https://github.com/DO0OG/Ari-VoiceCommand.git",
+      "pinned_ref": "v1.5.0",
+      "commit_sha": "b3645e54c1c86ef7519c3792a7f502ee0890b8f7",
+      "license": "MIT",
+      "python_requires": "3.11",
+      "maya_role": "Windows edge device companion interaction patterns (fast local commands, push-to-talk/wake integration)",
+      "security_notes": "Ref only; never expose unrestricted shell from companion."
+    },
+    {
+      "name": "open-interpreter",
+      "canonical_url": "https://github.com/OpenInterpreter/open-interpreter.git",
+      "pinned_ref": "v0.4.2",
+      "commit_sha": "13061d2ce0ac35344f04c5285e795415cccf259d",
+      "license": "AGPL-3.0",
+      "python_requires": ">=3.10",
+      "maya_role": "Architectural study only (isolated code/tool execution & approval gating patterns)",
+      "security_notes": "AGPL-3.0 copyleft: DO NOT copy source code into MAYA. Clean-room MAYA sandboxed executor only."
+    }
+  ]
+}
