@@ -20,7 +20,8 @@ env/
 .cache/
 models/
 downloads/
-checkpoints/
+/checkpoints/
+data/checkpoints/
 *.onnx
 *.bin
 *.pt
