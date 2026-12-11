@@ -16,17 +16,20 @@ ENV/
 env/
 .venv/
 
-# Model Caches & Weights (Pinned to Drive D:)
+# Model Caches, Weights & Native Checkpoints
 .cache/
 models/
 downloads/
 /checkpoints/
-data/checkpoints/
+/data/
+/backups/
 *.onnx
 *.bin
 *.pt
 *.pth
 *.safetensors
+*.npz
+*.npy
 *.tar.bz2
 
 # Python cache & artifacts
@@ -35,6 +38,8 @@ __pycache__/
 *$py.class
 *.so
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
 
@@ -78,11 +83,17 @@ vendor/*/
 !vendor/MANIFEST.json
 !vendor/README.md
 
-# Frontend Node artifacts
+# Frontend Node / Vite / TypeScript artifacts
+node_modules/
 apps/web/node_modules/
 apps/web/dist/
+.vite/
+*.tsbuildinfo
 
 # Local SQLite / ephemeral dev databases
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
