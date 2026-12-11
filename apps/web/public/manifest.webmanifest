@@ -1,0 +1,9 @@
+{
+  "name": "MAYA Personal AI Assistant",
+  "short_name": "MAYA",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "description": "Cloud-first personal AI assistant with persistent memory, voice, tasks, and owner-controlled approvals."
+}
