@@ -291,7 +291,7 @@ def test_cloud_runtime_has_no_windows_or_portaudio_top_level_imports():
         pass
     import apps.api.main as api_main
     cloud_src = Path(api_main.__file__).resolve().parent.parent.parent
-    for folder in ("apps/api", "core", "capabilities", "providers", "security", "infrastructure"):
+    for folder in ("apps/api", "core", "capabilities", "providers", "security", "infrastructure", "intelligence"):
         for py_file in (cloud_src / folder).rglob("*.py"):
             content = py_file.read_text(encoding="utf-8")
             for bad in ("import sounddevice", "import pyttsx3", "import win32", "import sherpa_onnx"):

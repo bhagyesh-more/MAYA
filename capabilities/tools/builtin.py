@@ -52,6 +52,21 @@ async def _tool_propose_memory(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dic
     return {"saved": True, "memory_id": item.id, "user_approved": False}
 
 
+async def _tool_knowledge_lookup(args: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
+    knowledge_store = ctx.get("knowledge_store")
+    session = ctx.get("db_session")
+    owner_id = ctx.get("owner_id")
+    if knowledge_store is None or session is None or not owner_id:
+        return {"citations": []}
+    hits = knowledge_store.retrieve_hybrid(session, owner_id, args.get("query", ""), limit=int(args.get("limit", 5)))
+    return {
+        "citations": [
+            {"document_id": h.document_id, "title": h.title, "chunk_index": h.chunk_index, "content": h.content, "score": h.score}
+            for h in hits
+        ]
+    }
+
+
 async def _tool_external_webhook(args: Dict[str, Any], _ctx: Dict[str, Any]) -> Dict[str, Any]:
     # Placeholder external action gated by Risk Level 2 approval
     return {
@@ -97,6 +112,24 @@ def register_builtin_tools(registry: ToolRegistry) -> None:
             },
             required_params=["query"],
             handler=_tool_search_memory,
+        )
+    )
+    registry.register_tool(
+        RegisteredTool(
+            name="knowledge_lookup",
+            description="Searches ingested personal knowledge documents using hybrid vector and lexical retrieval.",
+            risk_level=RiskLevel.LEVEL_0_READ_ONLY,
+            skill_name="core_utilities",
+            parameters_schema={
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "limit": {"type": "integer"},
+                },
+                "required": ["query"],
+            },
+            required_params=["query"],
+            handler=_tool_knowledge_lookup,
         )
     )
     registry.register_tool(

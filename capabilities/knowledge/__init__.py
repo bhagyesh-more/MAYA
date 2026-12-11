@@ -1,5 +1,5 @@
 """MAYA Knowledge Package."""
 
-from capabilities.knowledge.store import KnowledgeNote, KnowledgeService
+from capabilities.knowledge.store import KnowledgeCitation, KnowledgeNote, KnowledgeService, chunk_text
 
-__all__ = ["KnowledgeNote", "KnowledgeService"]
+__all__ = ["KnowledgeCitation", "KnowledgeNote", "KnowledgeService", "chunk_text"]

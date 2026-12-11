@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from apps.api.deps import AppContainer
 from apps.api.rate_limit import rate_limit_dependency
-from apps.api.routes import auth, chat, evolution, memory, tasks, voice
+from apps.api.routes import auth, chat, evolution, intelligence, memory, tasks, voice
 from core.config import MayaSettings, get_settings
 from providers.llm.registry import LLMRouter
 from providers.stt.adapters import STTRouter
@@ -113,6 +113,7 @@ def create_app(
     app.include_router(memory.router, prefix=cfg.api_prefix, dependencies=deps)
     app.include_router(tasks.router, prefix=cfg.api_prefix, dependencies=deps)
     app.include_router(evolution.router, prefix=cfg.api_prefix, dependencies=deps)
+    app.include_router(intelligence.router, prefix=cfg.api_prefix, dependencies=deps)
 
     # Serve compiled PWA bundle when present
     web_dist = Path(__file__).resolve().parent.parent / "web" / "dist"

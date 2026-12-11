@@ -24,10 +24,13 @@ from capabilities.voice.pipeline import VoicePipelineService
 from core.config import MayaSettings, get_settings
 from core.context.language import LanguageRouter
 from core.conversation.service import ConversationService
+from core.planning.planner import TaskPlanner
 from core.reasoning.orchestrator import MayaOrchestrator
 from infrastructure.database.models import AuditRecord, EnrolledDevice, OwnerAccount, RevokedToken
 from infrastructure.database.session import DatabaseManager
+from intelligence.checkpoints.manager import CheckpointManager
 from providers.llm.gemini import GeminiLLMProvider
+from providers.llm.maya_native import MayaNativeLLMProvider
 from providers.llm.openai_compat import OpenAICompatibleProvider
 from providers.llm.registry import LLMRouter
 from providers.stt.adapters import LocalWhisperSTTAdapter, OpenAICompatibleSTTProvider, STTRouter
@@ -78,6 +81,8 @@ class AppContainer:
         self.knowledge = KnowledgeService()
         self.tools = ToolRegistry(permission_engine=self.permissions, audit_service=self.audit)
         register_builtin_tools(self.tools)
+        self.planner = TaskPlanner(tool_registry=self.tools)
+        self.checkpoints = CheckpointManager(Path(self.settings.maya_native_checkpoint_dir))
 
         self.jobs = JobQueueService(permission_engine=self.permissions, audit_service=self.audit)
         self._register_default_jobs()
@@ -91,6 +96,7 @@ class AppContainer:
             llm_router=self.llm_router,
             conversation_service=self.conversations,
             memory_store=self.memory,
+            knowledge_service=self.knowledge,
             tool_registry=self.tools,
             audit_service=self.audit,
             language_router=self.lang_router,
@@ -143,7 +149,19 @@ class AppContainer:
 
     def _build_default_llm_router(self) -> LLMRouter:
         s = self.settings
-        providers = [
+        providers = []
+        if s.maya_native_version:
+            try:
+                providers.append(
+                    MayaNativeLLMProvider.from_checkpoint(
+                        checkpoint_dir=Path(s.maya_native_checkpoint_dir),
+                        version=s.maya_native_version,
+                        allow_micro_inference=s.maya_native_allow_micro,
+                    )
+                )
+            except Exception:
+                pass
+        providers.extend([
             GeminiLLMProvider(api_key=s.gemini_api_key, model=s.gemini_model),
             OpenAICompatibleProvider(
                 provider_id="groq",
@@ -157,7 +175,7 @@ class AppContainer:
                 api_key=s.openai_api_key,
                 model=s.openai_model,
             ),
-        ]
+        ])
         if s.ollama_base_url:
             providers.append(
                 OpenAICompatibleProvider(

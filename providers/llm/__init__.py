@@ -12,6 +12,7 @@ from providers.llm.base import (
 )
 from providers.llm.fallback import MockLLMProvider, OfflineFallbackProvider
 from providers.llm.gemini import GeminiLLMProvider
+from providers.llm.maya_native import MayaNativeLLMProvider
 from providers.llm.openai_compat import OpenAICompatibleProvider
 from providers.llm.registry import LLMRouter
 
@@ -23,6 +24,7 @@ __all__ = [
     "LLMResponse",
     "LLMRouter",
     "LLMStreamChunk",
+    "MayaNativeLLMProvider",
     "MockLLMProvider",
     "OfflineFallbackProvider",
     "OpenAICompatibleProvider",

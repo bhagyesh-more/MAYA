@@ -58,6 +58,12 @@ class MayaSettings(BaseSettings):
 
     # --- LLM Providers ---
     default_llm_provider: str = Field(default="gemini", alias="MAYA_DEFAULT_LLM_PROVIDER")
+    maya_native_checkpoint_dir: str = Field(
+        default=str(PROJECT_ROOT / "data" / "checkpoints"),
+        alias="MAYA_NATIVE_CHECKPOINT_DIR",
+    )
+    maya_native_version: str = Field(default="", alias="MAYA_NATIVE_VERSION")
+    maya_native_allow_micro: bool = Field(default=False, alias="MAYA_NATIVE_ALLOW_MICRO")
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
     gemini_model: str = Field(default="gemini-2.5-flash", alias="GEMINI_MODEL")
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")

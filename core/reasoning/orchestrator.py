@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
+from capabilities.knowledge.store import KnowledgeService
 from capabilities.memory.mem0_adapter import Mem0PolicyAdapter
 from capabilities.memory.store import MemoryStore
 from capabilities.tools.registry import ToolRegistry
@@ -50,6 +51,7 @@ class MayaOrchestrator:
         llm_router: LLMRouter,
         conversation_service: Optional[ConversationService] = None,
         memory_store: Optional[MemoryStore] = None,
+        knowledge_service: Optional[KnowledgeService] = None,
         tool_registry: Optional[ToolRegistry] = None,
         audit_service: Optional[AuditService] = None,
         language_router: Optional[LanguageRouter] = None,
@@ -59,6 +61,7 @@ class MayaOrchestrator:
         self.llm = llm_router
         self.conversations = conversation_service or ConversationService()
         self.memory = memory_store or MemoryStore()
+        self.knowledge = knowledge_service or KnowledgeService()
         self.tools = tool_registry or ToolRegistry()
         self.audit = audit_service or AuditService()
         self.lang_router = language_router or LanguageRouter()
@@ -141,15 +144,20 @@ class MayaOrchestrator:
                 )
                 for m in recalled
             ]
+            knowledge_hits = self.knowledge.retrieve_hybrid(session, principal.owner_id, user_text, limit=3)
             messages = self.assembler.build_messages(
                 user_text=user_text.strip(),
                 history=history,
                 memories=snippets,
+                knowledge=knowledge_hits,
                 conversation_summary=conv.summary,
                 language=norm_lang,
                 voice_mode=voice_mode,
             )
-            trace.add_step(TurnPhase.CONTEXT_ASSEMBLED, f"Injected {len(snippets)} approved memories, {len(history)} history msgs")
+            trace.add_step(
+                TurnPhase.CONTEXT_ASSEMBLED,
+                f"Injected {len(snippets)} memories, {len(knowledge_hits)} knowledge citations, {len(history)} history msgs",
+            )
 
             # 4. Call LLM Router with tool declarations
             tool_specs = self.tools.to_llm_tool_specs()
@@ -173,6 +181,7 @@ class MayaOrchestrator:
                 tool_outputs: List[str] = []
                 tool_ctx = {
                     "memory_store": self.memory,
+                    "knowledge_store": self.knowledge,
                     "db_session": session,
                     "owner_id": principal.owner_id,
                 }

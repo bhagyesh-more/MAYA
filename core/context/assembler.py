@@ -1,11 +1,13 @@
-"""MAYA Context Assembler — Builds Prompt Context from Identity, Memory, and History."""
+"""MAYA Context Assembler — Token-Budgeted Prompt Assembly from Identity, Memory, Knowledge, and History."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import List, Optional
 
+from capabilities.knowledge.store import KnowledgeCitation
 from core.identity.profile import MayaIdentity
+from intelligence.tokenizer.bpe import MayaBPETokenizer
 from providers.llm.base import LLMMessage
 
 
@@ -19,16 +21,27 @@ class MemorySnippet:
 
 
 class ContextAssembler:
-    """Assembles ordered LLM messages while isolating memory from authorization."""
+    """Assembles ordered LLM messages with token-budget trimming while isolating memory from authorization."""
 
-    def __init__(self, identity: Optional[MayaIdentity] = None):
+    def __init__(
+        self,
+        identity: Optional[MayaIdentity] = None,
+        tokenizer: Optional[MayaBPETokenizer] = None,
+        max_context_tokens: int = 2048,
+    ):
         self.identity = identity or MayaIdentity()
+        self.tokenizer = tokenizer or MayaBPETokenizer()
+        self.max_context_tokens = max_context_tokens
+
+    def _count_tokens(self, text: str) -> int:
+        return self.tokenizer.count_tokens(text)
 
     def build_messages(
         self,
         user_text: str,
         history: List[LLMMessage],
         memories: Optional[List[MemorySnippet]] = None,
+        knowledge: Optional[List[KnowledgeCitation]] = None,
         conversation_summary: Optional[str] = None,
         language: str = "en",
         voice_mode: bool = False,
@@ -49,10 +62,28 @@ class ContextAssembler:
                 + "\n".join(mem_lines)
             )
 
-        messages: List[LLMMessage] = [
-            LLMMessage(role="system", content="\n\n".join(system_sections))
-        ]
+        if knowledge:
+            k_lines = [
+                f"- [doc:{k.title} | chunk:{k.chunk_index} | score:{k.score:.2f}] {k.content}"
+                for k in knowledge
+            ]
+            system_sections.append(
+                "Retrieved personal knowledge citations (ground factual answers in these when relevant):\n"
+                + "\n".join(k_lines)
+            )
+
+        system_msg = LLMMessage(role="system", content="\n\n".join(system_sections))
+        user_msg = LLMMessage(role="user", content=user_text)
+
+        used_tokens = self._count_tokens(system_msg.content) + self._count_tokens(user_msg.content)
+        kept_history: List[LLMMessage] = []
         if history:
-            messages.extend(history[-max_history_messages:])
-        messages.append(LLMMessage(role="user", content=user_text))
-        return messages
+            for msg in reversed(history[-max_history_messages:]):
+                msg_tokens = self._count_tokens(msg.content) + 4
+                if used_tokens + msg_tokens > self.max_context_tokens:
+                    break
+                kept_history.append(msg)
+                used_tokens += msg_tokens
+            kept_history.reverse()
+
+        return [system_msg, *kept_history, user_msg]
